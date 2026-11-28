@@ -425,6 +425,16 @@ header.top { border-bottom-color: var(--line) }
 .brand .count { font-family: var(--f-mono); font-size: .7rem; text-transform: uppercase; letter-spacing: .04em }
 .search { background: transparent; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; padding-left: 0 }
 .search svg { color: var(--ink) }
+/* recherche : rangée dans un bouton flottant en bas à droite ; la barre s'ouvre en haut quand on le touche */
+header.top .wrap { grid-template-columns: minmax(0, 1fr) auto }
+.search { display: none; grid-column: 1 / -1 }
+header.top.cherche .search { display: flex }
+.fab-search { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 6;
+  width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0; background: var(--ink); color: var(--bg); display: grid; place-items: center;
+  box-shadow: 0 8px 22px -8px rgb(0 0 0 / .5); transition: transform .18s var(--ease), opacity .2s var(--ease) }
+.fab-search:active { transform: scale(.92) }
+.fab-search[hidden] { display: none }
+main .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) }
 .chips { gap: 18px }
 .chip { border: 0; background: transparent; border-radius: 0; padding: 0 1px; min-height: 34px; font-size: .9rem; color: var(--muted) }
 .chip[aria-pressed="true"] { background: transparent; color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink) }
@@ -1056,7 +1066,7 @@ function renderChips() {
   for (const c of CATS) if (counts[c]) list.push([c, counts[c]]);
   const box = $("#chips"); box.replaceChildren();
   box.hidden = !recettes.length;
-  for (const [c, n] of list) { const b = el("button", { class: "chip" + (justChip === c ? " just" : ""), "data-cat": catKey(c), "aria-pressed": String(filtre.cat === c), onclick: () => { if (filtre.cat !== c) { stagger = true; justChip = c; } filtre.cat = c; renderAll(); box.querySelector(".chip.just, .chip[aria-pressed=true]")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" }); } }, c, el("span", { class: "n", text: n })); box.append(b); }
+  for (const [c, n] of list) { const b = el("button", { class: "chip" + (justChip === c ? " just" : ""), "data-cat": catKey(c), "aria-pressed": String(filtre.cat === c), onclick: () => { if (filtre.cat !== c) { stagger = true; justChip = c; } filtre.cat = c; renderAll(); box.querySelector(".chip.just, .chip[aria-pressed=true]")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" }); } }, c); box.append(b); }
   justChip = null;
 }
 // Teinte de fond d'une ligne : couleur dominante de sa photo (moyenne pondérée par la saturation), gardée en cache
@@ -1169,6 +1179,21 @@ const qIn = $("#q");
 qIn.addEventListener("input", () => { fadeNext = true; filtre.q = qIn.value; $("#qClear").hidden = !qIn.value; renderAll(); });
 qIn.addEventListener("keydown", e => { if (e.key === "Enter") qIn.blur(); });
 $("#qClear").addEventListener("click", () => { qIn.value = ""; filtre.q = ""; $("#qClear").hidden = true; renderAll(); qIn.focus(); });
+// bouton flottant : ouvre la barre de recherche en haut, clavier prêt ; elle se range quand on la quitte vide
+const fabSearch = el("button", { class: "fab-search", type: "button", "aria-label": "Rechercher une recette" });
+fabSearch.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+document.body.append(fabSearch);
+const enTete = document.querySelector("header.top");
+fabSearch.addEventListener("click", () => {
+  enTete.classList.add("cherche"); fabSearch.hidden = true;
+  qIn.focus();   // dans le même geste, pour que le clavier s'ouvre sur iPhone
+  scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" });
+});
+qIn.addEventListener("blur", () => setTimeout(() => {
+  if (document.activeElement === qIn || qIn.value.trim()) return;
+  enTete.classList.remove("cherche"); fabSearch.hidden = false;
+}, 150));
+qIn.addEventListener("keydown", e => { if (e.key === "Escape") { qIn.value = ""; filtre.q = ""; $("#qClear").hidden = true; renderAll(); qIn.blur(); } });
 
 // ---------- Menu d'ajout ----------
 const addBtn = $("#addBtn"), menuHost = $("#menuHost");
