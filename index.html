@@ -1066,7 +1066,7 @@ function renderChips() {
   for (const c of CATS) if (counts[c]) list.push([c, counts[c]]);
   const box = $("#chips"); box.replaceChildren();
   box.hidden = !recettes.length;
-  for (const [c, n] of list) { const b = el("button", { class: "chip" + (justChip === c ? " just" : ""), "data-cat": catKey(c), "aria-pressed": String(filtre.cat === c), onclick: () => { if (filtre.cat !== c) { stagger = true; justChip = c; } filtre.cat = c; renderAll(); box.querySelector(".chip.just, .chip[aria-pressed=true]")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" }); } }, c); box.append(b); }
+  for (const [c, n] of list) { const b = el("button", { class: "chip" + (justChip === c ? " just" : ""), "data-cat": catKey(c), "aria-pressed": String(filtre.cat === c), onclick: () => { if (filtre.cat !== c) { stagger = true; justChip = c; } filtre.cat = c; renderAll(); box.querySelector(".chip.just, .chip[aria-pressed=true]")?.scrollIntoView({ inline: "nearest", block: "nearest", behavior: reduceMotion() ? "auto" : "smooth" }); } }, c, el("span", { class: "n", text: n })); box.append(b); }
   justChip = null;
 }
 // Teinte de fond d'une ligne : couleur dominante de sa photo (moyenne pondérée par la saturation), gardée en cache
