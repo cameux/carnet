@@ -23,11 +23,11 @@ gate.hidden = true;
 document.body.append(gate);
 function showGate(kind, detail) {
   gate.hidden = false;
-  gate.innerHTML = `<div class="fb-box"><span class="fb-logo">${POT}</span><h1>Carnet de cuisine</h1><p class="fb-msg"></p><div class="fb-acts"></div></div>`;
+  gate.innerHTML = `<div class="fb-box"><span class="fb-logo">${POT}</span><h1>Les recettes de Camille</h1><p class="fb-msg"></p><div class="fb-acts"></div></div>`;
   const msg = gate.querySelector(".fb-msg"), acts = gate.querySelector(".fb-acts");
   const btn = (label, fn, cls = "") => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = label; b.onclick = fn; acts.append(b); return b; };
   if (kind === "login") {
-    msg.textContent = detail || "Connecte-toi avec ton compte Google pour ouvrir le carnet.";
+    msg.textContent = detail || "Connecte-toi avec ton compte Google pour ouvrir tes recettes.";
     btn("Se connecter avec Google", async e => {
       e.currentTarget.disabled = true;
       try { await signInWithPopup(auth, new GoogleAuthProvider()); }

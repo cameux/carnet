@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Carnet de cuisine</title>
-<meta name="apple-mobile-web-app-title" content="Carnet">
+<title>Les recettes de Camille</title>
+<meta name="apple-mobile-web-app-title" content="Recettes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -496,7 +496,7 @@ ol.steps li.done::before { content: "✓"; color: var(--muted) }
 
 <header class="top">
   <div class="wrap">
-    <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g class="steam"><path d="M11 9c-1.4-1.3 1.4-2.7 0-4"/><path d="M16 8.5c-1.6-1.5 1.6-3 0-4.5"/><path d="M21 9c-1.4-1.3 1.4-2.7 0-4"/></g><path d="M14.5 12.3h3"/><path d="M6 15h20"/><path d="M7.5 15v8.5A3.5 3.5 0 0 0 11 27h10a3.5 3.5 0 0 0 3.5-3.5V15"/><path d="M7.5 18H4.5M24.5 18h3"/></svg></span><h1>Carnet de cuisine</h1><span class="count" id="count"></span></div>
+    <div class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><g class="steam"><path d="M11 9c-1.4-1.3 1.4-2.7 0-4"/><path d="M16 8.5c-1.6-1.5 1.6-3 0-4.5"/><path d="M21 9c-1.4-1.3 1.4-2.7 0-4"/></g><path d="M14.5 12.3h3"/><path d="M6 15h20"/><path d="M7.5 15v8.5A3.5 3.5 0 0 0 11 27h10a3.5 3.5 0 0 0 3.5-3.5V15"/><path d="M7.5 18H4.5M24.5 18h3"/></svg></span><h1>Les recettes de Camille</h1><span class="count" id="count"></span></div>
     <button class="btn primary icon" id="addBtn" aria-haspopup="dialog" aria-label="Ajouter une recette">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="add-label">Ajouter</span>
     </button>
@@ -1486,19 +1486,24 @@ function openEditor(r, opts = {}) {
   const url = el("input", { id: "f-url", type: "url", inputmode: "url", value: r.url || "", placeholder: "https://…" });
 
   let photoId = r.photoId || null, pendingBlob = opts.photoBlob || null;
+  // crédit de la photo (photo libre trouvée automatiquement) : perdu si la photo change
+  let credit = opts.photoBlob ? (opts.photoCredit || "") : (r.photoCredit || "");
   const prev = el("div", { class: "prev" });
-  const rmBtn = el("button", { class: "btn ghost", type: "button", text: "Retirer", onclick: () => { photoId = null; pendingBlob = null; drawPrev(); } });
+  const creditEl = el("small", { class: "credit", style: "flex-basis:100%;color:var(--muted);font-size:.75rem" });
+  const rmBtn = el("button", { class: "btn ghost", type: "button", text: "Retirer", onclick: () => { photoId = null; pendingBlob = null; credit = ""; drawPrev(); } });
   const drawPrev = () => {
     prev.replaceChildren();
     const s = pendingBlob ? URL.createObjectURL(pendingBlob) : (photoId ? blobUrl(photoId) : null);
     if (s) prev.append(el("img", { src: s, alt: "" }));
+    creditEl.textContent = s && credit ? "Photo d'illustration : " + credit : "";
+    creditEl.hidden = !creditEl.textContent;
     rmBtn.hidden = !s;
   };
   drawPrev();
-  const photoIn = el("input", { id: "f-photo", type: "file", accept: "image/*", hidden: true, onchange: () => { if (photoIn.files[0]) { pendingBlob = photoIn.files[0]; drawPrev(); } } });
+  const photoIn = el("input", { id: "f-photo", type: "file", accept: "image/*", hidden: true, onchange: () => { if (photoIn.files[0]) { pendingBlob = photoIn.files[0]; credit = ""; drawPrev(); } } });
   const photoRow = el("div", { class: "photo-pick" }, prev,
     assets ? el("button", { class: "btn", type: "button", text: "Choisir une photo", onclick: () => photoIn.click() }) : el("small", { text: "Ajout de photo réservé aux éditeurs de la page." }),
-    rmBtn, photoIn);
+    rmBtn, photoIn, creditEl);
 
   const msg = el("div");
   const mkSave = () => el("button", { class: "btn primary", text: "Enregistrer", onclick: save });
@@ -1521,7 +1526,7 @@ function openEditor(r, opts = {}) {
         etapes: steps,
         notes: notes.value.trim(), source: source.value.trim(), url: url.value.trim(),
         photoId, favori: !!r.favori, mesNotes: r.mesNotes || [],
-        ...(photoId && photoId === r.photoId && r.photoCredit ? { photoCredit: r.photoCredit } : {}),
+        ...(photoId && credit ? { photoCredit: credit } : {}),
         creeLe: r.creeLe || new Date().toISOString(), modifieLe: new Date().toISOString(),
       };
       const id = r.id || newId(data.titre);
@@ -1629,7 +1634,9 @@ async function extract(prompt, images, msgBox, btn, extra = {}) {
   msgBox.replaceChildren(el("div", { class: "msg", text: `${IA} lit la recette. Ça prend en général 10 à 40 secondes ; garde la page ouverte.` }));
   try {
     const out = await sample.json(prompt, { ...(images ? { images } : {}), ...extra });
-    const list = (Array.isArray(out?.recettes) ? out.recettes : Array.isArray(out) ? out : [out]).map(cleanRecipe).filter(r => r.titre || r.ingredients.length);
+    const list = (Array.isArray(out?.recettes) ? out.recettes : Array.isArray(out) ? out : [out])
+      .map(x => ({ ...cleanRecipe(x), _photo: { url: safeUrl(String(x?.photo || "")) ? String(x.photo) : "", cadre: x?.cadrePhoto || null, mots: String(x?.motsPhoto || "").trim() } }))
+      .filter(r => r.titre || r.ingredients.length);
     if (!list.length) { msgBox.replaceChildren(el("div", { class: "msg err", text: "Aucune recette trouvée dans ce contenu." })); return null; }
     msgBox.replaceChildren();
     return list;
@@ -1638,10 +1645,73 @@ async function extract(prompt, images, msgBox, btn, extra = {}) {
     return null;
   } finally { btn.disabled = false; btn.textContent = old; }
 }
+// ---------- Photo de la recette trouvée automatiquement ----------
+const MOTS_PHOTO = `\n- Ajoute aussi à chaque recette "motsPhoto" : 2 à 4 mots en anglais qui décrivent le plat, pour chercher une photo (ex. "shepherd's pie", "chocolate chip cookies").`;
+const CONSIGNE_PHOTO_LIEN = MOTS_PHOTO + `\n- Et "photo" : l'adresse absolue (https://…) de la photo principale du plat sur la page (balise og:image ou grande image de la recette), copiée exactement ; null si la page n'en a pas.`;
+const CONSIGNE_PHOTO_IMAGES = MOTS_PHOTO + `\n- Et "cadrePhoto" : si une des images contient une photo du plat cuisiné (pas seulement du texte), {"image": numéro de cette image en partant de 0, "boite": [ymin, xmin, ymax, xmax]} où la boîte, en millièmes (0 à 1000) de la hauteur et de la largeur de l'image, entoure seulement cette photo du plat, sans le texte autour ; sinon null.`;
+// Télécharge une image : directement, puis par le relais d'images wsrv.nl si le site bloque les autres pages
+async function imageDepuis(u) {
+  for (const src of [u, "https://wsrv.nl/?url=" + encodeURIComponent(u) + "&w=1600&output=jpg&q=85"]) {
+    try {
+      const r = await fetch(src, { mode: "cors", credentials: "omit" });
+      if (!r.ok) continue;
+      const b = await r.blob();
+      if (/^image\//.test(b.type) && b.size > 4000) { const bmp = await createImageBitmap(b); if (bmp.width >= 200 && bmp.height >= 150) return b; }
+    } catch {}
+  }
+  return null;
+}
+// Découpe la photo du plat dans une page photographiée
+async function recadrer(file, cadre) {
+  try {
+    const [y0, x0, y1, x1] = (cadre?.boite || []).map(Number);
+    if (![y0, x0, y1, x1].every(Number.isFinite) || y1 - y0 < 100 || x1 - x0 < 100) return null;
+    const bmp = await createImageBitmap(file);
+    const sx = x0 / 1000 * bmp.width, sy = y0 / 1000 * bmp.height, sw = (x1 - x0) / 1000 * bmp.width, sh = (y1 - y0) / 1000 * bmp.height;
+    if (sw < 150 || sh < 120) return null;
+    const k = Math.min(1, 1600 / Math.max(sw, sh));
+    const c = document.createElement("canvas"); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    c.getContext("2d").drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(res, "image/jpeg", .88));
+  } catch { return null; }
+}
+// Photo libre de droits sur Wikimedia Commons, avec son crédit
+async function photoLibre(mots) {
+  if (!mots) return null;
+  try {
+    const q = new URLSearchParams({ action: "query", format: "json", origin: "*", generator: "search", gsrnamespace: "6", gsrsearch: mots + " filetype:bitmap", gsrlimit: "10",
+      prop: "imageinfo", iiprop: "url|size|mime|extmetadata", iiurlwidth: "1200" });
+    const j = await (await fetch("https://commons.wikimedia.org/w/api.php?" + q)).json();
+    const pages = Object.values(j?.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
+    const txt = h => { const d = document.createElement("div"); d.innerHTML = String(h || ""); return d.textContent.replace(/\s+/g, " ").trim(); };
+    for (const p of pages) {
+      const ii = p.imageinfo?.[0];
+      if (!ii || !/jpeg|png|webp/.test(ii.mime) || ii.width < 600 || ii.height < 400 || ii.width / ii.height > 2.2 || ii.height / ii.width > 1.6) continue;
+      const blob = await imageDepuis(ii.thumburl || ii.url);
+      if (!blob) continue;
+      const m = ii.extmetadata || {};
+      const auteur = txt(m.Artist?.value).slice(0, 80) || "auteur inconnu", lic = txt(m.LicenseShortName?.value) || "licence libre";
+      return { blob, credit: `${auteur}, ${lic}, Wikimedia Commons` };
+    }
+  } catch {}
+  return null;
+}
+// Ordre : photo de la page (lien) ou photo du plat découpée (images), sinon photo libre
+async function photoAuto(info, files, msgBox) {
+  if (!assets || !info) return null;
+  msgBox?.replaceChildren(el("div", { class: "msg", text: "Recherche d'une photo du plat…" }));
+  try {
+    if (info.url) { const b = await imageDepuis(info.url); if (b) return { blob: b }; }
+    if (files?.length && info.cadre) { const f = files[Number(info.cadre.image) || 0] || files[0]; const b = await recadrer(f, info.cadre); if (b) return { blob: b }; }
+    return await photoLibre(info.mots);
+  } finally { msgBox?.replaceChildren(); }
+}
+
 function reviewResults(list, extra = {}) {
+  list = list.map(({ _photo, ...r }) => r);
   if (list.length === 1) {
     openEditor({ ...list[0], url: extra.url || "", source: list[0].source || extra.source || "" }, {
-      hash: "verifier", label: "Vérifier", photoBlob: extra.photoBlob,
+      hash: "verifier", label: "Vérifier", photoBlob: extra.photoBlob, photoCredit: extra.photoCredit,
       banner: el("div", { class: "msg ok", text: "Recette lue. Relis, surtout les quantités, puis enregistre." }) });
     history.replaceState({ carnet: true }, "", "#verifier");
     return;
@@ -1698,7 +1768,6 @@ views["import-photo"] = () => {
   let files = [];
   const thumbs = el("div", { class: "thumbs" });
   const pick = (capture) => { const i = el("input", { type: "file", accept: "image/*", multiple: !capture, capture: capture ? "environment" : null, hidden: true }); i.addEventListener("change", () => addFiles(i.files)); document.body.append(i); i.click(); setTimeout(() => i.remove(), 60000); };
-  const useAsCover = el("input", { id: "p-cover", type: "checkbox" });
   const msg = el("div");
   const go_ = el("button", { class: "btn primary", text: "Lire", disabled: true });
   const addFiles = fl => {
@@ -1719,12 +1788,16 @@ views["import-photo"] = () => {
   go_.addEventListener("click", async () => {
     try { const lim = await sample?.limits?.(); if (sample && !lim?.images) { msg.replaceChildren(el("div", { class: "msg err", text: `L'envoi d'images à ${IA} n'est pas disponible dans cette vue.` })); return; } } catch {}
     const imgs = await Promise.all(files.map(shrink));
-    const list = await extract("Ces images montrent une recette de cuisine (photo de livre, fiche manuscrite ou capture d'écran). Si plusieurs images, elles forment ensemble la même recette, dans l'ordre. Recopie fidèlement les quantités.\n\n" + FORMAT, imgs, msg, go_);
-    if (list) reviewResults(list.slice(0, 1), { photoBlob: useAsCover.checked ? files[0] : null });
+    const list = await extract("Ces images montrent une recette de cuisine (photo de livre, fiche manuscrite ou capture d'écran). Si plusieurs images, elles forment ensemble la même recette, dans l'ordre. Recopie fidèlement les quantités.\n\n" + FORMAT + CONSIGNE_PHOTO_IMAGES, imgs, msg, go_);
+    if (!list) return;
+    go_.disabled = true;
+    const p = await photoAuto(list[0]._photo, files, msg);
+    go_.disabled = false;
+    reviewResults(list.slice(0, 1), { photoBlob: p?.blob, photoCredit: p?.credit });
   });
   openSheet("import-photo", [backBtn(), el("span", { class: "sp", text: "Depuis une photo" }), go_],
     [drop,
-     assets ? el("label", { class: "check", for: "p-cover" }, useAsCover, "Utiliser la première photo comme image de la recette") : null,
+     assets ? el("p", { class: "intro", text: "Si la page montre une photo du plat, elle devient l'image de la recette ; sinon une photo libre est cherchée. Tu peux la changer avant d'enregistrer." }) : null,
      msg]);
 };
 
@@ -1740,8 +1813,12 @@ views["import-lien"] = () => {
     if (!text && u && sample?.lienDirect) {
       // l'IA lit elle-même la page à cette adresse
       let host = ""; try { host = new URL(u).hostname.replace(/^www\./, ""); } catch {}
-      const list = await extract("Lis la page web à cette adresse et extrais seulement la recette principale (ignore menus, publicités et commentaires) : " + u + "\n\n" + FORMAT, null, msg, go_, { url: u });
-      if (list) reviewResults(list.slice(0, 1), { url: u, source: host });
+      const list = await extract("Lis la page web à cette adresse et extrais seulement la recette principale (ignore menus, publicités et commentaires) : " + u + "\n\n" + FORMAT + CONSIGNE_PHOTO_LIEN, null, msg, go_, { url: u });
+      if (!list) return;
+      go_.disabled = true;
+      const p = await photoAuto(list[0]._photo, null, msg);
+      go_.disabled = false;
+      reviewResults(list.slice(0, 1), { url: u, source: host, photoBlob: p?.blob, photoCredit: p?.credit });
       return;
     }
     if (!text && u) { text = await readPage(u, msg, go_); if (!text) { pasted.focus(); return; } }

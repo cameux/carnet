@@ -1,6 +1,6 @@
 {
-  "name": "Carnet de cuisine",
-  "short_name": "Carnet",
+  "name": "Les recettes de Camille",
+  "short_name": "Recettes",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#ffffff",
