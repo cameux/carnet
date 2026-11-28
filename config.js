@@ -9,3 +9,5 @@ export const firebaseConfig = {
 };
 // Modèle Gemini utilisé pour lire photos, textes et adresses
 export const MODELE_IA = "gemini-flash-latest";
+// Modèle de secours quand le principal est saturé
+export const MODELE_SECOURS = "gemini-flash-lite-latest";

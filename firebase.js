@@ -8,7 +8,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebas
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-ai.js";
-import { firebaseConfig, MODELE_IA } from "./config.js";
+import { firebaseConfig, MODELE_IA, MODELE_SECOURS } from "./config.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -127,8 +127,26 @@ const assetsApi = Object.freeze({
 
 // ---------- IA : Gemini via Firebase AI Logic ----------
 const ai = getAI(app, { backend: new GoogleAIBackend() });
-const modelJson = getGenerativeModel(ai, { model: MODELE_IA, generationConfig: { responseMimeType: "application/json", temperature: 0.2 } });
-const modelWeb = getGenerativeModel(ai, { model: MODELE_IA, tools: [{ urlContext: {} }], generationConfig: { temperature: 0.2 } });
+// Le modèle principal est parfois saturé (erreur 500/503, quota, ou pas de réponse) : on passe alors au modèle de secours.
+const MODELES = [MODELE_IA, MODELE_SECOURS].filter((m, i, a) => m && a.indexOf(m) === i);
+const DELAI_MS = 40000;
+const modeles = MODELES.map(model => ({
+  json: getGenerativeModel(ai, { model, generationConfig: { responseMimeType: "application/json", temperature: 0.2 } }, { timeout: DELAI_MS }),
+  web: getGenerativeModel(ai, { model, tools: [{ urlContext: {} }], generationConfig: { temperature: 0.2 } }, { timeout: DELAI_MS }),
+}));
+const passerAuSuivant = e => /\b(429|500|502|503|504|404)\b|high demand|overloaded|UNAVAILABLE|INTERNAL|RESOURCE_EXHAUSTED|quota|timeout|timed out|abort|délai|Failed to fetch|NetworkError|Load failed|no longer/i.test(String(e?.message || e));
+async function generer(type, parts) {
+  let derniere;
+  for (const m of modeles) {
+    try {
+      return await Promise.race([
+        m[type].generateContent(parts),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("délai dépassé")), DELAI_MS + 2000)),
+      ]);
+    } catch (e) { derniere = e; if (!passerAuSuivant(e)) throw e; console.warn("Gemini indisponible, modèle suivant :", e?.message); }
+  }
+  throw derniere;
+}
 function parseJson(t) {
   t = String(t || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
   try { return JSON.parse(t); } catch {}
@@ -149,7 +167,7 @@ sampleFn.json = async (prompt, opts = {}) => {
   const parts = [{ text: prompt }];
   for (const b of opts.images || []) parts.push({ inlineData: { mimeType: b.type || "image/jpeg", data: await toB64(b) } });
   try {
-    const r = await (opts.url ? modelWeb : modelJson).generateContent(parts);
+    const r = await generer(opts.url ? "web" : "json", parts);
     return parseJson(r.response.text());
   } catch (e) { throw aiErr(e); }
 };

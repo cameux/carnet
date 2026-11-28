@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Fabrique index.html (l'app autonome) à partir de ~/Downloads/recettes/recettes.html,
+"""Fabrique index.html (l'app autonome) à partir de ../recettes/recettes.html,
 la même source que la page claude.ai. Lancer : python3 construire.py"""
 import pathlib, re
 ICI = pathlib.Path(__file__).parent
-src = (pathlib.Path.home() / "Downloads/recettes/recettes.html").read_text(encoding="utf-8")
+src = (pathlib.Path(__file__).resolve().parent.parent / "recettes" / "recettes.html").read_text(encoding="utf-8")
 src = re.sub(r'^<title>.*?</title>\n<meta name="claude:viewport-fit-sides"[^>]*>\n', "", src)
 TETE = """<!doctype html>
 <html lang="fr">
