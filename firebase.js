@@ -168,8 +168,13 @@ sampleFn.json = async (prompt, opts = {}) => {
   for (const b of opts.images || []) parts.push({ inlineData: { mimeType: b.type || "image/jpeg", data: await toB64(b) } });
   try {
     const r = await generer(opts.url ? "web" : "json", parts);
+    if (opts.url) {
+      // le site a refusé la lecture : ne pas laisser Gemini inventer la recette
+      const md = r.response.candidates?.[0]?.urlContextMetadata?.urlMetadata || [];
+      if (md.length && !md.some(m => /SUCCESS/.test(String(m.urlRetrievalStatus)))) throw { code: "page_refusee" };
+    }
     return parseJson(r.response.text());
-  } catch (e) { throw aiErr(e); }
+  } catch (e) { throw e?.code === "page_refusee" ? e : aiErr(e); }
 };
 sampleFn.limits = async () => ({ images: true });
 sampleFn.lienDirect = true;

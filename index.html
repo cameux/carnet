@@ -445,6 +445,11 @@ main .wrap { padding-top: 6px }
 .card h3, .card h3 { font-size: 1rem; font-weight: 600; letter-spacing: -.015em; line-height: 1.22 }
 .card .meta { font-family: var(--f-mono); font-size: .7rem; color: color-mix(in srgb, var(--ink) 68%, transparent); gap: 2px 10px }
 .card .cat { color: color-mix(in srgb, var(--acc) 85%, var(--ink)) }
+/* chargement : fiches grises à la place exacte des vraies, qui viennent se poser dessus */
+.card.sq { pointer-events: none }
+.card.sq .body { flex: 1; gap: 8px }
+.sq-b { display: block; height: 12px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 8%, transparent); animation: sq-pulse 1.3s ease-in-out infinite }
+@keyframes sq-pulse { 50% { opacity: .45 } }
 @media (hover: hover) { .card:hover .thumb img { transform: none } }
 /* Fiche */
 .hero-img { border-radius: 4px }
@@ -510,8 +515,8 @@ ol.steps li.done::before { content: "✓"; color: var(--muted) }
 </header>
 
 <main><div class="wrap">
-  <div class="status" id="status">Chargement des recettes…</div>
-  <div class="grid" id="grid"></div>
+  <div class="status" id="status"></div>
+  <div class="grid" id="grid"><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:72%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:58%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:80%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:64%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:52%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:76%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:60%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:68%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div></div>
   <div id="emptyBox"></div>
 </div></main>
 
@@ -1108,13 +1113,15 @@ function openFromCard(r, cardEl) {
   });
   vt.finished.finally(() => { const h = sheet.querySelector(".hero-img"); if (h) h.style.viewTransitionName = ""; });
 }
+// fiches grises affichées tant que les recettes chargent (copie de celles écrites dans la page)
+const SQUELETTE = document.getElementById("grid").innerHTML;
 function renderAll() {
   renderChips();
   $("#count").textContent = loaded && recettes.length ? String(recettes.length) : "";
   const grid = $("#grid"), empty = $("#emptyBox");
   grid.replaceChildren(); empty.replaceChildren();
   grid.classList.remove("stagger");
-  if (!loaded) return;
+  if (!loaded) { grid.innerHTML = SQUELETTE; return; }
   if (!recettes.length) {
     empty.append(el("div", { class: "empty" },
       el("h2", { text: "Ton carnet est vide" }),
@@ -1624,6 +1631,7 @@ function sampleErr(e) {
   if (c === "prompt_too_large") return "Le texte est trop long. Colle moins de recettes à la fois.";
   if (c === "session_expired") return "Ta session a expiré. Reconnecte-toi à claude.ai.";
   if (c === "cancelled") return "Annulé.";
+  if (c === "page_refusee") return "Ce site bloque la lecture automatique. Ouvre la recette, copie tout le texte de la page et colle-le dans le second champ, puis touche Lire.";
   return `${IA} n'a pas pu répondre. Réessaie.`;
 }
 async function extract(prompt, images, msgBox, btn, extra = {}) {
@@ -1635,7 +1643,7 @@ async function extract(prompt, images, msgBox, btn, extra = {}) {
   try {
     const out = await sample.json(prompt, { ...(images ? { images } : {}), ...extra });
     const list = (Array.isArray(out?.recettes) ? out.recettes : Array.isArray(out) ? out : [out])
-      .map(x => ({ ...cleanRecipe(x), _photo: { url: safeUrl(String(x?.photo || "")) ? String(x.photo) : "", cadre: x?.cadrePhoto || null, mots: String(x?.motsPhoto || "").trim() } }))
+      .map(x => ({ ...cleanRecipe(x), _photo: { url: safeUrl(String(x?.photo || "")) ? String(x.photo) : "", cadre: x?.cadrePhoto || null, mots: [x?.motsPhoto].flat().map(s => String(s || "").trim()).filter(Boolean) } }))
       .filter(r => r.titre || r.ingredients.length);
     if (!list.length) { msgBox.replaceChildren(el("div", { class: "msg err", text: "Aucune recette trouvée dans ce contenu." })); return null; }
     msgBox.replaceChildren();
@@ -1676,7 +1684,17 @@ async function recadrer(file, cadre) {
   } catch { return null; }
 }
 // Photo libre de droits sur Wikimedia Commons, avec son crédit
-async function photoLibre(mots) {
+// Essaie chaque piste (mots anglais, puis versions raccourcies, puis le titre) jusqu'à trouver une photo
+async function photoLibre(pistes) {
+  const essais = [];
+  for (const p of [pistes].flat().filter(Boolean)) {
+    const w = String(p).replace(/[^\p{L}\p{N}' -]/gu, " ").split(/\s+/).filter(Boolean);
+    for (let n = w.length; n >= Math.min(2, w.length); n--) essais.push(w.slice(0, n).join(" "));
+  }
+  for (const q of [...new Set(essais)].slice(0, 6)) { const r = await photoLibreUne(q); if (r) return r; }
+  return null;
+}
+async function photoLibreUne(mots) {
   if (!mots) return null;
   try {
     const q = new URLSearchParams({ action: "query", format: "json", origin: "*", generator: "search", gsrnamespace: "6", gsrsearch: mots + " filetype:bitmap", gsrlimit: "10",
@@ -1686,7 +1704,7 @@ async function photoLibre(mots) {
     const txt = h => { const d = document.createElement("div"); d.innerHTML = String(h || ""); return d.textContent.replace(/\s+/g, " ").trim(); };
     for (const p of pages) {
       const ii = p.imageinfo?.[0];
-      if (!ii || !/jpeg|png|webp/.test(ii.mime) || ii.width < 600 || ii.height < 400 || ii.width / ii.height > 2.2 || ii.height / ii.width > 1.6) continue;
+      if (!ii || !/jpeg|png|webp/.test(ii.mime) || ii.width < 500 || ii.height < 350 || ii.width / ii.height > 2.2 || ii.height / ii.width > 1.6) continue;
       const blob = await imageDepuis(ii.thumburl || ii.url);
       if (!blob) continue;
       const m = ii.extmetadata || {};
@@ -1696,14 +1714,24 @@ async function photoLibre(mots) {
   } catch {}
   return null;
 }
+// Photo d'aperçu (og:image) d'une page, lue par microlink.io (gratuit, quelques pages par jour)
+async function apercuPage(page) {
+  try {
+    const r = await fetch("https://api.microlink.io/?url=" + encodeURIComponent(page), { credentials: "omit" });
+    const j = await r.json();
+    const u = j?.data?.image?.url;
+    return j?.status === "success" && safeUrl(u) ? u : null;
+  } catch { return null; }
+}
 // Ordre : photo de la page (lien) ou photo du plat découpée (images), sinon photo libre
 async function photoAuto(info, files, msgBox) {
   if (!assets || !info) return null;
   msgBox?.replaceChildren(el("div", { class: "msg", text: "Recherche d'une photo du plat…" }));
   try {
+    if (info.page) { const og = await apercuPage(info.page); const b = og && await imageDepuis(og); if (b) return { blob: b }; }
     if (info.url) { const b = await imageDepuis(info.url); if (b) return { blob: b }; }
     if (files?.length && info.cadre) { const f = files[Number(info.cadre.image) || 0] || files[0]; const b = await recadrer(f, info.cadre); if (b) return { blob: b }; }
-    return await photoLibre(info.mots);
+    return await photoLibre([...(info.mots || []), info.titre]);
   } finally { msgBox?.replaceChildren(); }
 }
 
@@ -1791,7 +1819,7 @@ views["import-photo"] = () => {
     const list = await extract("Ces images montrent une recette de cuisine (photo de livre, fiche manuscrite ou capture d'écran). Si plusieurs images, elles forment ensemble la même recette, dans l'ordre. Recopie fidèlement les quantités.\n\n" + FORMAT + CONSIGNE_PHOTO_IMAGES, imgs, msg, go_);
     if (!list) return;
     go_.disabled = true;
-    const p = await photoAuto(list[0]._photo, files, msg);
+    const p = await photoAuto({ ...list[0]._photo, titre: list[0].titre }, files, msg);
     go_.disabled = false;
     reviewResults(list.slice(0, 1), { photoBlob: p?.blob, photoCredit: p?.credit });
   });
@@ -1816,7 +1844,7 @@ views["import-lien"] = () => {
       const list = await extract("Lis la page web à cette adresse et extrais seulement la recette principale (ignore menus, publicités et commentaires) : " + u + "\n\n" + FORMAT + CONSIGNE_PHOTO_LIEN, null, msg, go_, { url: u });
       if (!list) return;
       go_.disabled = true;
-      const p = await photoAuto(list[0]._photo, null, msg);
+      const p = await photoAuto({ ...list[0]._photo, titre: list[0].titre, page: u }, null, msg);
       go_.disabled = false;
       reviewResults(list.slice(0, 1), { url: u, source: host, photoBlob: p?.blob, photoCredit: p?.credit });
       return;
@@ -1824,8 +1852,12 @@ views["import-lien"] = () => {
     if (!text && u) { text = await readPage(u, msg, go_); if (!text) { pasted.focus(); return; } }
     if (!text) { msg.replaceChildren(el("div", { class: "msg err", text: "Colle une adresse ou le texte de la page." })); return; }
     let host = ""; try { host = new URL(u).hostname.replace(/^www\./, ""); } catch {}
-    const list = await extract("Voici le texte d'une page web qui contient une recette (avec menus, publicités et commentaires autour : ignore-les). Extrais seulement la recette principale.\n\n" + FORMAT + "\n\nPAGE (" + (u || "sans adresse") + ") :\n" + text.slice(0, 60000), null, msg, go_);
-    if (list) reviewResults(list.slice(0, 1), { url: u, source: host });
+    const list = await extract("Voici le texte d'une page web qui contient une recette (avec menus, publicités et commentaires autour : ignore-les). Extrais seulement la recette principale.\n\n" + FORMAT + MOTS_PHOTO + "\n\nPAGE (" + (u || "sans adresse") + ") :\n" + text.slice(0, 60000), null, msg, go_);
+    if (!list) return;
+    go_.disabled = true;
+    const p = await photoAuto({ ...list[0]._photo, titre: list[0].titre, page: u }, null, msg);
+    go_.disabled = false;
+    reviewResults(list.slice(0, 1), { url: u, source: host, photoBlob: p?.blob, photoCredit: p?.credit });
   });
   openSheet("import-lien", [backBtn(), el("span", { class: "sp", text: "Depuis un lien" }), go_],
     [el("p", { class: "intro", text: sample?.lienDirect ? "Colle l'adresse de la recette : la page est lue automatiquement. Si le site refuse, colle aussi le texte de la page." : "Dans l'app Claude sur ordinateur, la page est lue toute seule à partir de l'adresse. Sur téléphone, colle aussi le texte de la page." }),
