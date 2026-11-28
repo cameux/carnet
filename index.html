@@ -447,6 +447,10 @@ main .wrap { padding-top: 6px }
 .card .cat { color: color-mix(in srgb, var(--acc) 85%, var(--ink)) }
 /* chargement : fiches grises à la place exacte des vraies, qui viennent se poser dessus */
 .card.sq { pointer-events: none }
+.grid-zone { position: relative }
+#sqGrid { transition: opacity .3s ease }
+#sqGrid.part { opacity: 0 }
+#grid.attente { position: absolute; inset: 0 0 auto 0; opacity: 0; pointer-events: none }
 .card.sq .body { flex: 1; gap: 8px }
 .sq-b { display: block; height: 12px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 8%, transparent); animation: sq-pulse 1.3s ease-in-out infinite }
 @keyframes sq-pulse { 50% { opacity: .45 } }
@@ -516,7 +520,7 @@ ol.steps li.done::before { content: "✓"; color: var(--muted) }
 
 <main><div class="wrap">
   <div class="status" id="status"></div>
-  <div class="grid" id="grid"><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:72%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:58%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:80%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:64%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:52%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:76%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:60%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:68%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div></div>
+  <div class="grid-zone"><div class="grid" id="sqGrid" aria-hidden="true"><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:72%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:58%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:80%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:64%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:52%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:76%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:60%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div><div class="card sq" aria-hidden="true"><div class="thumb"></div><div class="body"><span class="sq-b" style="width:26%;height:9px"></span><span class="sq-b" style="width:68%;height:15px"></span><span class="sq-b" style="width:42%;height:9px"></span></div></div></div><div class="grid" id="grid"></div></div>
   <div id="emptyBox"></div>
 </div></main>
 
@@ -1113,20 +1117,40 @@ function openFromCard(r, cardEl) {
   });
   vt.finished.finally(() => { const h = sheet.querySelector(".hero-img"); if (h) h.style.viewTransitionName = ""; });
 }
-// fiches grises affichées tant que les recettes chargent (copie de celles écrites dans la page)
-const SQUELETTE = document.getElementById("grid").innerHTML;
+// Chargement : les fiches grises (#sqGrid) restent jusqu'à ce que les photos du haut de la liste soient prêtes (2,5 s au plus),
+// puis la vraie liste, déjà dessinée dessous en transparent, prend leur place d'un coup.
+let attenteSq = null;
+function retirerSquelette() {
+  const sq = document.getElementById("sqGrid"); if (!sq) return;
+  const grid = $("#grid");
+  sq.classList.add("part"); setTimeout(() => sq.remove(), 320);
+  grid.classList.remove("attente");
+  if (grid.children.length) { grid.classList.remove("stagger"); void grid.offsetWidth; grid.classList.add("stagger"); }
+}
+function attendrePhotos() {
+  if (attenteSq || !document.getElementById("sqGrid")) return;
+  const debut = Date.now();
+  attenteSq = setInterval(() => {
+    const imgs = [...$("#grid").querySelectorAll(".card .thumb img")].slice(0, 8);
+    // prête = photo chargée, ou en échec (pas de photo à attendre) ; l'image d'attente 1×1 « #pid= » ne compte pas
+    const pret = im => im.complete && (im.naturalWidth > 2 || (im.naturalWidth === 0 && !/#pid=/.test(im.src)));
+    const tout = imgs.every(pret);
+    if (tout || Date.now() - debut > 2500) { clearInterval(attenteSq); retirerSquelette(); }
+  }, 80);
+}
 function renderAll() {
   renderChips();
   $("#count").textContent = loaded && recettes.length ? String(recettes.length) : "";
   const grid = $("#grid"), empty = $("#emptyBox");
   grid.replaceChildren(); empty.replaceChildren();
   grid.classList.remove("stagger");
-  if (!loaded) { grid.innerHTML = SQUELETTE; return; }
+  if (!loaded) return;
   if (!recettes.length) {
     empty.append(el("div", { class: "empty" },
       el("h2", { text: "Ton carnet est vide" }),
       el("p", { text: "Les recettes apparaîtront ici en fiches, avec leurs ingrédients et leurs étapes. Ajoute la première depuis tes notes, une photo de livre, un site ou à la main." }),
       el("div", { class: "opts" }, ADD_OPTS.map(([k, ic, t], i) => el("button", { class: "btn" + (i === 0 ? " primary" : ""), onclick: () => openAdd(k) }, svg(ic), t)))));
+    retirerSquelette();
     return;
   }
   const vis = recettes.filter(matches).sort((a, b) => (b.favori ? 1 : 0) - (a.favori ? 1 : 0) || norm(a.titre).localeCompare(norm(b.titre)));
@@ -1138,6 +1162,7 @@ function renderAll() {
   if (stagger && vis.length) { void grid.offsetWidth; grid.classList.add("stagger"); }
   else if (fadeNext && vis.length) { void grid.offsetWidth; grid.classList.add("fade"); }
   stagger = fadeNext = false;
+  if (document.getElementById("sqGrid")) { if (vis.length) { grid.classList.add("attente"); attendrePhotos(); } else retirerSquelette(); }
 }
 let stagger = true, fadeNext = false, justChip = null;
 addEventListener("scroll", () => document.querySelector("header.top").classList.toggle("scrolled", scrollY > 4), { passive: true });   // apparition en cascade : au premier affichage et au changement de catégorie
@@ -1645,7 +1670,7 @@ async function extract(prompt, images, msgBox, btn, extra = {}) {
     const list = (Array.isArray(out?.recettes) ? out.recettes : Array.isArray(out) ? out : [out])
       .map(x => ({ ...cleanRecipe(x), _photo: { url: safeUrl(String(x?.photo || "")) ? String(x.photo) : "", cadre: x?.cadrePhoto || null, mots: [x?.motsPhoto].flat().map(s => String(s || "").trim()).filter(Boolean) } }))
       .filter(r => r.titre || r.ingredients.length);
-    if (!list.length) { msgBox.replaceChildren(el("div", { class: "msg err", text: "Aucune recette trouvée dans ce contenu." })); return null; }
+    if (!list.length) { msgBox.replaceChildren(el("div", { class: "msg err", text: extra.url ? sampleErr({ code: "page_refusee" }) : "Aucune recette trouvée dans ce contenu." })); return null; }
     msgBox.replaceChildren();
     return list;
   } catch (e) {
@@ -1841,7 +1866,7 @@ views["import-lien"] = () => {
     if (!text && u && sample?.lienDirect) {
       // l'IA lit elle-même la page à cette adresse
       let host = ""; try { host = new URL(u).hostname.replace(/^www\./, ""); } catch {}
-      const list = await extract("Lis la page web à cette adresse et extrais seulement la recette principale (ignore menus, publicités et commentaires) : " + u + "\n\n" + FORMAT + CONSIGNE_PHOTO_LIEN, null, msg, go_, { url: u });
+      const list = await extract("Lis la page web à cette adresse et extrais seulement la recette principale (ignore menus, publicités et commentaires) : " + u + "\nUtilise uniquement le contenu de cette page. Si tu ne peux pas la lire, réponds {\"recettes\":[]} : n'écris jamais une recette de mémoire.\n\n" + FORMAT + CONSIGNE_PHOTO_LIEN, null, msg, go_, { url: u });
       if (!list) return;
       go_.disabled = true;
       const p = await photoAuto({ ...list[0]._photo, titre: list[0].titre, page: u }, null, msg);

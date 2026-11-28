@@ -169,9 +169,9 @@ sampleFn.json = async (prompt, opts = {}) => {
   try {
     const r = await generer(opts.url ? "web" : "json", parts);
     if (opts.url) {
-      // le site a refusé la lecture : ne pas laisser Gemini inventer la recette
+      // la page n'a pas été lue (site qui refuse, ou Gemini qui répond de mémoire) : jamais de recette inventée
       const md = r.response.candidates?.[0]?.urlContextMetadata?.urlMetadata || [];
-      if (md.length && !md.some(m => /SUCCESS/.test(String(m.urlRetrievalStatus)))) throw { code: "page_refusee" };
+      if (!md.some(m => /SUCCESS/.test(String(m.urlRetrievalStatus)))) throw { code: "page_refusee" };
     }
     return parseJson(r.response.text());
   } catch (e) { throw e?.code === "page_refusee" ? e : aiErr(e); }
