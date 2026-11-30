@@ -18,7 +18,7 @@
 1. `python3 construire.py` (régénère `index.html`).
 2. Vérifier la syntaxe si Node est là : `node --check firebase.js`.
 3. Commiter `index.html` avec la source. Une GitHub Action (`.github/workflows/construire.yml`) régénère aussi `index.html` à chaque push sur `main` si on l'a oublié.
-4. Ce qui arrive sur `main` est en ligne environ une minute plus tard. Depuis une session cloud, pousser sur une branche et ouvrir une pull request : Camille la fusionne depuis son téléphone pour publier.
+4. Ce qui arrive sur `main` est en ligne environ une minute plus tard. Depuis une session cloud, pousser sur une branche, ouvrir une pull request, puis la fusionner (squash) pour publier : Camille a demandé que les modifications faites à sa demande soient fusionnées sans lui redemander. Lui dire ensuite ce qui est en ligne et ce qu'il reste à vérifier sur son téléphone.
 
 ## Règles
 
