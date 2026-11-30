@@ -453,6 +453,8 @@ header.top .wrap { grid-template-columns: minmax(0, 1fr) auto }
 /* fiche : balayer à gauche ou à droite passe à la recette suivante ou précédente de la liste affichée */
 .sheet .content.glisse { transition: none }
 .sheet .content.relache { transition: transform .22s var(--ease), opacity .22s var(--ease) }
+.sheet .apercu { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; overflow: hidden; background: var(--bg); pointer-events: none; will-change: transform }
+.sheet .apercu.relache { transition: transform .22s var(--ease) }
 .sheet .content.vient-droite { animation: vientDroite .3s var(--ease) both }
 .sheet .content.vient-gauche { animation: vientGauche .3s var(--ease) both }
 @keyframes vientDroite { from { opacity: 0; transform: translateX(28%) } }
@@ -1281,19 +1283,37 @@ function recetteVoisine(dir) {
   const i = id ? listeVisible.indexOf(id) : -1;
   return i < 0 ? null : listeVisible[i + dir] || null;
 }
-function allerVoisine(dir) {
+function allerVoisine(dir, arrive = true) {
   const id = recetteVoisine(dir); if (!id) return false;
   releaseWake(); closePop();
   history.replaceState(history.state, "", "#r-" + id);
   current = null; openRecipe(id, { quiet: true });
   sheet.scrollTop = 0;
   const c = sheet.querySelector(".content");
-  if (c && !reduceMotion()) c.classList.add(dir > 0 ? "vient-droite" : "vient-gauche");
+  if (c && arrive && !reduceMotion()) c.classList.add(dir > 0 ? "vient-droite" : "vient-gauche");
   return true;
 }
+// haut de la fiche voisine (photo, catégorie, titre), mis en page comme la vraie fiche, pour la voir arriver sous le doigt
+function apercuRecette(id) {
+  const r = recettes.find(x => x.id === id); if (!r) return null;
+  const g = gallery(r)[0];
+  const hero = g ? el("div", { class: "hero-img" }, el("div", { class: "gal" }, el("img", { src: blobUrl(g.id), alt: "", decoding: "async", draggable: "false" }))) : null;
+  return el("div", { class: "apercu", "aria-hidden": "true" },
+    el("div", { class: "content" + (g ? " flush" : "") }, el("div", { class: "wrap" },
+      el("article", { class: "recipe", "data-cat": catKey(r.categorie || "Autres") }, el("div", null, hero,
+        el("div", { class: "rhead" }, el("span", { class: "cat", text: r.categorie || "Autres" }), el("h2", { class: "title", text: r.titre || "Sans titre" })))))));
+}
+// photos des recettes voisines chargées d'avance
+function prechargerVoisines() {
+  for (const d of [-1, 1]) {
+    const v = recetteVoisine(d), rv = v && recettes.find(x => x.id === v), u = rv && imgUrl(rv);
+    if (u && !u.includes("#pid=")) new Image().src = u;
+  }
+}
 (() => {
-  let g = null;   // geste en cours : départ, sens verrouillé, contenu déplacé
+  let g = null;   // geste en cours : départ, sens verrouillé, contenu déplacé, aperçu de la voisine
   const BORD = 24;
+  const ranger = ap => ap && setTimeout(() => ap.remove(), 240);
   sheet.addEventListener("touchstart", e => {
     g = null;
     if (e.touches.length !== 1 || !current?.hash?.startsWith("r-") || listeVisible.length < 2) return;
@@ -1301,7 +1321,7 @@ function allerVoisine(dir) {
     if (t.clientX < BORD || t.clientX > innerWidth - BORD) return;
     // la photo ne garde le geste que si elle en a plusieurs à faire défiler
     if (e.target.closest(".hero-img.multi, input, textarea, select, [contenteditable], .qpop, .tabs")) return;
-    g = { x: t.clientX, y: t.clientY, t: Date.now(), sens: null, dx: 0, c: sheet.querySelector(".content") };
+    g = { x: t.clientX, y: t.clientY, t: Date.now(), sens: null, dx: 0, c: sheet.querySelector(".content"), ap: null, apDir: 0 };
   }, { passive: true });
   sheet.addEventListener("touchmove", e => {
     if (!g) return;
@@ -1313,23 +1333,36 @@ function allerVoisine(dir) {
     }
     if (g.sens !== "h") { g = null; return; }
     e.preventDefault();
+    const dir = dx < 0 ? 1 : -1, voisine = recetteVoisine(dir);
+    // aperçu de la voisine, de l'autre côté du doigt ; refait si on change de sens
+    if (g.apDir !== (voisine ? dir : 0)) {
+      g.ap?.remove(); g.ap = null; g.apDir = voisine ? dir : 0;
+      if (voisine && !reduceMotion()) {
+        g.ap = apercuRecette(voisine);
+        if (g.ap) { g.ap.style.top = Math.max(0, sheet.querySelector(".bar")?.getBoundingClientRect().bottom || 0) + "px"; sheet.append(g.ap); }
+      }
+    }
     // au bout de la liste, le contenu résiste
-    g.dx = recetteVoisine(dx < 0 ? 1 : -1) ? dx : dx * .25;
-    if (g.c && !reduceMotion()) { g.c.style.transform = `translateX(${g.dx}px)`; g.c.style.opacity = String(1 - Math.min(Math.abs(g.dx) / innerWidth, .5)); }
+    g.dx = voisine ? dx : dx * .25;
+    if (reduceMotion()) return;
+    if (g.c) { g.c.style.transform = `translateX(${g.dx}px)`; g.c.style.opacity = voisine ? "" : String(1 - Math.min(Math.abs(g.dx) / innerWidth, .5)); }
+    if (g.ap) g.ap.style.transform = `translateX(calc(${dir * 100}% + ${g.dx}px))`;
   }, { passive: false });
   const fin = () => {
     if (!g || g.sens !== "h") { g = null; return; }
-    const { dx, c } = g, vite = Math.abs(dx) / Math.max(1, Date.now() - g.t) > .5;
+    const { dx, c, ap } = g, vite = Math.abs(dx) / Math.max(1, Date.now() - g.t) > .5;
     const dir = dx < 0 ? 1 : -1; g = null;
     const part = (Math.abs(dx) > innerWidth * .22 || (vite && Math.abs(dx) > 40)) && recetteVoisine(dir);
-    if (!c) { if (part) allerVoisine(dir); return; }
-    c.classList.remove("glisse");
-    if (part && !reduceMotion()) {
-      c.classList.add("relache"); c.style.transform = `translateX(${-dir * 100}%)`; c.style.opacity = "0";
-      setTimeout(() => allerVoisine(dir), 160);
+    if (!c || reduceMotion()) { ap?.remove(); if (part) allerVoisine(dir); return; }
+    c.classList.remove("glisse"); c.classList.add("relache");
+    if (part) {
+      // la fiche part, l'aperçu prend sa place, puis la vraie fiche remplace l'aperçu (même mise en page : pas de saut)
+      c.style.transform = `translateX(${-dir * 100}%)`;
+      if (ap) { ap.classList.add("relache"); ap.style.transform = "translateX(0)"; } else c.style.opacity = "0";
+      setTimeout(() => allerVoisine(dir, !ap), 220);
     } else {
-      if (part) { allerVoisine(dir); return; }
-      c.classList.add("relache"); c.style.transform = ""; c.style.opacity = "";
+      c.style.transform = ""; c.style.opacity = "";
+      if (ap) { ap.classList.add("relache"); ap.style.transform = `translateX(${dir * 100}%)`; ranger(ap); }
       setTimeout(() => c.classList.remove("relache"), 240);
     }
   };
@@ -1632,6 +1665,7 @@ function openRecipe(id, opts = {}) {
   openSheet("r-" + r.id, [backBtn("Recettes"), el("span", { class: "sp" }, pos), wakeBtn, favBtn, editBtn],
     el("article", { class: "recipe", "data-cat": catKey(r.categorie || "Autres") }, left, right), gal.length ? "flush" : null, opts.quiet);
   if (noteTa) { requestAnimationFrame(() => grow(noteTa)); if (hadFocus) noteTa.focus({ preventScroll: true }); }
+  prechargerVoisines();
 
   // onglet actif selon la section visible
   const tabBtns = [...tabs.children];
