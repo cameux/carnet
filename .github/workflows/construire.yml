@@ -1,0 +1,27 @@
+# Régénère index.html à partir de source/recettes.html à chaque push sur main,
+# au cas où la modification a été faite sans lancer construire.py.
+name: Construire l'app
+on:
+  push:
+    branches: [main]
+    paths: ["source/**", "construire.py"]
+permissions:
+  contents: write
+jobs:
+  construire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 construire.py
+      - name: Commiter index.html s'il a changé
+        run: |
+          if ! git diff --quiet index.html; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+            git add index.html
+            git commit -m "Régénère index.html"
+            git push
+          fi
