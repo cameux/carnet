@@ -131,7 +131,7 @@ header.top .wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; ga
 /* Menu d'ajout : feuille par le bas sur téléphone, menu sous le bouton sur grand écran */
 .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30 }
 .menu { position: fixed; z-index: 31; left: 0; right: 0; bottom: 0; background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: var(--shadow);
-  padding: 8px var(--gut-r) calc(12px + env(safe-area-inset-bottom, 0px)) var(--gut-l); display: flex; flex-direction: column; gap: 2px; animation: up .18s ease-out }
+  padding: 8px var(--gut-r) calc(12px + env(safe-area-inset-bottom, 0px)) var(--gut-l); display: flex; flex-direction: column; gap: 2px; animation: up .26s var(--ease) }
 .menu::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line); align-self: center; margin: 4px 0 10px }
 .menu h2 { font-size: 1.1rem; padding: 0 8px 8px }
 .menu button { display: grid; grid-template-columns: 40px 1fr; gap: 0 12px; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; padding: 10px 8px; border-radius: 12px; min-height: 60px }
@@ -349,7 +349,7 @@ ol.steps li.done::before { content: "✓" }
 @keyframes sheetIn { from { opacity: 0; transform: translateY(18px) } }
 .sheet.enter .content .wrap > * { animation: rise .42s var(--ease) both; animation-delay: .06s }
 @keyframes rise { from { opacity: 0; transform: translateY(10px) } }
-.grid.stagger .card { animation: rise .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 35ms) }
+.grid.stagger .card { animation: rise .36s var(--ease) both; animation-delay: calc(var(--i, 0) * 24ms) }
 .scrim { animation: fade .2s ease-out }
 @keyframes fade { from { opacity: 0 } }
 .toast:not(.out) { animation: toastIn .28s var(--spring) }
@@ -386,7 +386,7 @@ header.top.scrolled { box-shadow: 0 8px 20px -14px rgba(20, 30, 24, .45) }
 @keyframes chipIn { 0% { transform: scale(.88) } 100% { transform: scale(1) } }
 .chip .n { transition: opacity .2s }
 /* Recherche : les fiches se recomposent en fondu */
-.grid.fade .card { animation: fadeUp .26s var(--ease) both }
+.grid.fade .card { animation: fadeUp .2s var(--ease) both }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(4px) scale(.99) } }
 .card { transition: transform .18s var(--ease), box-shadow .2s var(--ease) }
 .card:active { transform: scale(.965) }
@@ -433,13 +433,29 @@ header.top .wrap { grid-template-columns: minmax(0, 1fr) auto }
 .search[hidden] { display: none }
 .search svg { color: var(--ink) }
 .search .clear { width: 40px; height: 40px; font-size: 1.4rem }
-@keyframes deplie { from { clip-path: inset(0 0 0 calc(100% - 56px) round 28px) } to { clip-path: inset(0 0 0 0 round 28px) } }
+@keyframes deplie { from { clip-path: inset(0 0 0 calc(100% - 56px) round 28px); background: var(--ink) } to { clip-path: inset(0 0 0 0 round 28px) } }
 @media (prefers-reduced-motion: reduce) { .search { animation: none } }
 .fab-search { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 6;
   width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0; background: var(--ink); color: var(--bg); display: grid; place-items: center;
   box-shadow: 0 8px 22px -8px rgb(0 0 0 / .5); transition: transform .18s var(--ease), opacity .2s var(--ease) }
 .fab-search:active { transform: scale(.92) }
 .fab-search[hidden] { display: none }
+/* la loupe apparaît en rebond (au chargement et quand le champ s'y replie) ; le champ s'y replie en sens inverse */
+.fab-search:not([hidden]) { animation: fabIn .42s var(--spring) backwards }
+@keyframes fabIn { from { opacity: 0; transform: scale(.4) } }
+.search.replie { animation: replie .22s var(--ease) both; pointer-events: none }
+@keyframes replie { from { clip-path: inset(0 0 0 0 round 28px) } to { clip-path: inset(0 0 0 calc(100% - 56px) round 28px); background: var(--ink) } }
+.search.replie > * { opacity: 0; transition: opacity .08s }
+/* menu d'ajout : se referme en glissant au lieu de disparaître */
+.menu.closing { animation: menuOut .18s ease-in both }
+.scrim.closing { animation: fade .18s ease-in reverse both }
+@keyframes menuOut { to { opacity: 0; transform: translateY(24px) } }
+/* catégorie choisie : le trait se dessine depuis le centre */
+.chip { position: relative }
+.chips .chip[aria-pressed="true"] { box-shadow: none }
+.chip[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--ink); border-radius: 1px }
+.chip.just::after { animation: trait .34s var(--ease) both }
+@keyframes trait { from { transform: scaleX(0) } }
 main .wrap { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) }
 .chips { gap: 18px }
 .chip { border: 0; background: transparent; border-radius: 0; padding: 0 1px; min-height: 34px; font-size: .9rem; color: var(--muted) }
@@ -1113,7 +1129,7 @@ function card(r) {
   const hue = [...String(r.id || r.titre || "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
   const tk = gallery(r)[0]?.id || u;
   const tone = u ? toneCache(tk) : `hsl(${hue} 58% 48%)`;
-  return el("button", { class: "card" + (tone ? " toned" : ""), style: tone ? `--pc: ${tone}` : null, "data-cat": catKey(r.categorie || "Autres"), onclick: e => openFromCard(r, e.currentTarget) },
+  return el("button", { class: "card" + (tone ? " toned" : ""), style: tone ? `--pc: ${tone}` : null, "data-cat": catKey(r.categorie || "Autres"), "data-id": r.id, onclick: e => openFromCard(r, e.currentTarget) },
     el("div", { class: "thumb" },
       u ? el("img", { src: u, alt: "", loading: "lazy", decoding: "async", class: "loading", onload: e => { const im = e.currentTarget; im.classList.remove("loading"); if (im.naturalWidth > 2 && !toneCache(tk)) setTone(im.closest(".card"), toneOf(im, tk)); }, onerror: e => e.currentTarget.classList.remove("loading") }) : el("div", { class: "mono", text: (r.titre || "?").trim().slice(0, 2) }),
       r.favori ? el("span", { class: "fav", "aria-label": "Favori", text: "★" }) : null),
@@ -1173,14 +1189,15 @@ function renderAll() {
   $("#status").textContent = (filtre.q || filtre.cat !== "Toutes") ? `${vis.length} sur ${recettes.length}` : "";
   if (!vis.length) empty.append(el("div", { class: "empty" }, el("p", { text: "Aucune recette ne correspond. Essaie un autre mot ou une autre catégorie." }),
     el("button", { class: "btn", text: "Tout afficher", onclick: () => { fermerRecherche(); filtre = { q: "", cat: "Toutes" }; renderAll(); } })));
-  vis.forEach((r, i) => { const c = card(r); c.style.setProperty("--i", Math.min(i, 14)); grid.append(c); });
+  vis.forEach((r, i) => { const c = card(r); c.style.setProperty("--i", Math.min(i, 8)); grid.append(c); });
   grid.classList.remove("fade");
+  const cle = vis.map(r => r.id).join(","); if (cle === derniereListe) fadeNext = false; derniereListe = cle;
   if (stagger && vis.length) { void grid.offsetWidth; grid.classList.add("stagger"); }
   else if (fadeNext && vis.length) { void grid.offsetWidth; grid.classList.add("fade"); }
   stagger = fadeNext = false;
   if (document.getElementById("sqGrid")) { if (vis.length) { grid.classList.add("attente"); attendrePhotos(); } else retirerSquelette(); }
 }
-let stagger = true, fadeNext = false, justChip = null;
+let stagger = true, fadeNext = false, justChip = null, derniereListe = "";
 addEventListener("scroll", () => document.querySelector("header.top").classList.toggle("scrolled", scrollY > 4), { passive: true });   // apparition en cascade : au premier affichage et au changement de catégorie
 const qIn = $("#q");
 qIn.addEventListener("input", () => { fadeNext = true; filtre.q = qIn.value; renderAll(); });
@@ -1191,14 +1208,16 @@ fabSearch.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="non
 document.body.append(fabSearch);
 const searchBox = $("#searchBox");
 fabSearch.addEventListener("click", () => {
-  searchBox.hidden = false; fabSearch.hidden = true; placerRecherche();
+  searchBox.classList.remove("replie"); searchBox.hidden = false; fabSearch.hidden = true; placerRecherche();
   qIn.focus();   // dans le même geste, pour que le clavier s'ouvre sur iPhone
 });
 function fermerRecherche() {
   const avait = qIn.value; qIn.value = ""; filtre.q = "";
-  searchBox.hidden = true; fabSearch.hidden = false;
   if (avait) { fadeNext = true; renderAll(); }
-  fabSearch.focus({ preventScroll: true });
+  if (searchBox.hidden || searchBox.classList.contains("replie")) return;
+  const fin = () => { searchBox.classList.remove("replie"); searchBox.hidden = true; fabSearch.hidden = false; fabSearch.focus({ preventScroll: true }); };
+  qIn.blur();
+  if (reduceMotion()) fin(); else { searchBox.classList.add("replie"); setTimeout(fin, 210); }
 }
 $("#qClear").addEventListener("click", fermerRecherche);
 qIn.addEventListener("keydown", e => { if (e.key === "Escape") fermerRecherche(); });
@@ -1213,7 +1232,14 @@ if (window.visualViewport) { visualViewport.addEventListener("resize", placerRec
 const addBtn = $("#addBtn"), menuHost = $("#menuHost");
 function openMenu() {
   addBtn.classList.add("open");
-  const close = () => { menuHost.replaceChildren(); addBtn.classList.remove("open"); addBtn.focus(); document.removeEventListener("keydown", onKey); };
+  let ferme = false;
+  const close = () => {
+    if (ferme) return; ferme = true;
+    addBtn.classList.remove("open"); addBtn.focus(); document.removeEventListener("keydown", onKey);
+    if (reduceMotion()) { menuHost.replaceChildren(); return; }
+    for (const n of menuHost.children) n.classList.add("closing");
+    setTimeout(() => { if (menuHost.querySelector(".closing")) menuHost.replaceChildren(); }, 190);
+  };
   const onKey = e => { if (e.key === "Escape") close(); };
   menuHost.replaceChildren(
     el("div", { class: "scrim menu-scrim", onclick: close }),
@@ -1248,12 +1274,26 @@ function openSheet(hash, barKids, contentKids, contentClass, quiet) {
   document.documentElement.style.overflow = "hidden";
 }
 function closeSheet() {
+  // fiche ouverte : la grande photo se rétracte dans sa vignette (inverse de openFromCard), si la vignette est à l'écran
+  const id = current?.hash?.startsWith("r-") ? current.hash.slice(2) : null;
+  const hero = id && !sheet.hidden && sheet.querySelector(".hero-img");
+  const thumb = hero && document.querySelector(`.card[data-id="${CSS.escape(id)}"] .thumb`);
+  const visible = thumb && (b => b.bottom > 0 && b.top < innerHeight && b.width > 0)(thumb.getBoundingClientRect());
+  if (visible && document.startViewTransition && !reduceMotion()) {
+    hero.style.viewTransitionName = "hero";
+    const vt = document.startViewTransition(() => { hero.style.viewTransitionName = ""; fermerFiche(true); thumb.style.viewTransitionName = "hero"; });
+    vt.finished.finally(() => { thumb.style.viewTransitionName = ""; });
+    return;
+  }
+  fermerFiche(false);
+}
+function fermerFiche(immediat) {
   releaseWake();
   current = null;
   document.documentElement.style.overflow = "";
   const done = () => { sheet.hidden = true; sheet.classList.remove("leaving", "enter"); sheet.replaceChildren(); };
   clearTimeout(closeT);
-  if (sheet.hidden || reduceMotion()) done();
+  if (immediat || sheet.hidden || reduceMotion()) done();
   else { sheet.classList.remove("enter"); sheet.classList.add("leaving"); closeT = setTimeout(done, 200); }
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 }
