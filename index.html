@@ -423,12 +423,18 @@ header.top { border-bottom-color: var(--line) }
 .logo svg { width: 26px; height: 26px }
 .brand h1 { font-weight: 600; font-size: 1.12rem; letter-spacing: -.02em }
 .brand .count { font-family: var(--f-mono); font-size: .7rem; text-transform: uppercase; letter-spacing: .04em }
-.search { background: transparent; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; padding-left: 0 }
-.search svg { color: var(--ink) }
-/* recherche : rangée dans un bouton flottant en bas à droite ; la barre s'ouvre en haut quand on le touche */
+/* recherche (comme Belabita) : bouton flottant en bas à droite ; touché, il se déplie en champ fixé en bas,
+   au-dessus du clavier (--clavier, réglé par placerRecherche()) ; × vide la recherche et replie le champ */
 header.top .wrap { grid-template-columns: minmax(0, 1fr) auto }
-.search { display: none; grid-column: 1 / -1 }
-header.top.cherche .search { display: flex }
+.search { position: fixed; z-index: 6; left: max(12px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: max(calc(20px + env(safe-area-inset-bottom, 0px)), calc(var(--clavier, 0px) + 8px)); max-width: 560px; margin-left: auto;
+  min-height: 56px; padding: 0 8px 0 18px; background: var(--bg); border: 1.5px solid var(--ink); border-radius: 28px;
+  box-shadow: 0 8px 22px -8px rgb(0 0 0 / .5); animation: deplie .28s var(--ease) both }
+.search[hidden] { display: none }
+.search svg { color: var(--ink) }
+.search .clear { width: 40px; height: 40px; font-size: 1.4rem }
+@keyframes deplie { from { clip-path: inset(0 0 0 calc(100% - 56px) round 28px) } to { clip-path: inset(0 0 0 0 round 28px) } }
+@media (prefers-reduced-motion: reduce) { .search { animation: none } }
 .fab-search { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 6;
   width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0; background: var(--ink); color: var(--bg); display: grid; place-items: center;
   box-shadow: 0 8px 22px -8px rgb(0 0 0 / .5); transition: transform .18s var(--ease), opacity .2s var(--ease) }
@@ -519,14 +525,15 @@ ol.steps li.done::before { content: "✓"; color: var(--muted) }
     <button class="btn primary icon" id="addBtn" aria-haspopup="dialog" aria-label="Ajouter une recette">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="add-label">Ajouter</span>
     </button>
-    <label class="search" for="q">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input id="q" type="search" placeholder="Recette, ingrédient, étiquette…" autocomplete="off" enterkeyhint="search">
-      <button class="clear" id="qClear" type="button" aria-label="Effacer la recherche" hidden>×</button>
-    </label>
     <div class="chips" id="chips" role="toolbar" aria-label="Catégories"></div>
   </div>
 </header>
+<!-- Recherche (comme Belabita) : la loupe flottante se déplie en champ, en bas, au-dessus du clavier -->
+<label class="search" id="searchBox" for="q" hidden>
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  <input id="q" type="search" placeholder="Recette, ingrédient, étiquette…" autocomplete="off" enterkeyhint="search">
+  <button class="clear" id="qClear" type="button" aria-label="Fermer la recherche">×</button>
+</label>
 
 <main><div class="wrap">
   <div class="status" id="status"></div>
@@ -1165,7 +1172,7 @@ function renderAll() {
   const vis = recettes.filter(matches).sort((a, b) => (b.favori ? 1 : 0) - (a.favori ? 1 : 0) || norm(a.titre).localeCompare(norm(b.titre)));
   $("#status").textContent = (filtre.q || filtre.cat !== "Toutes") ? `${vis.length} sur ${recettes.length}` : "";
   if (!vis.length) empty.append(el("div", { class: "empty" }, el("p", { text: "Aucune recette ne correspond. Essaie un autre mot ou une autre catégorie." }),
-    el("button", { class: "btn", text: "Tout afficher", onclick: () => { filtre = { q: "", cat: "Toutes" }; $("#q").value = ""; $("#qClear").hidden = true; renderAll(); } })));
+    el("button", { class: "btn", text: "Tout afficher", onclick: () => { fermerRecherche(); filtre = { q: "", cat: "Toutes" }; renderAll(); } })));
   vis.forEach((r, i) => { const c = card(r); c.style.setProperty("--i", Math.min(i, 14)); grid.append(c); });
   grid.classList.remove("fade");
   if (stagger && vis.length) { void grid.offsetWidth; grid.classList.add("stagger"); }
@@ -1176,24 +1183,31 @@ function renderAll() {
 let stagger = true, fadeNext = false, justChip = null;
 addEventListener("scroll", () => document.querySelector("header.top").classList.toggle("scrolled", scrollY > 4), { passive: true });   // apparition en cascade : au premier affichage et au changement de catégorie
 const qIn = $("#q");
-qIn.addEventListener("input", () => { fadeNext = true; filtre.q = qIn.value; $("#qClear").hidden = !qIn.value; renderAll(); });
+qIn.addEventListener("input", () => { fadeNext = true; filtre.q = qIn.value; renderAll(); });
 qIn.addEventListener("keydown", e => { if (e.key === "Enter") qIn.blur(); });
-$("#qClear").addEventListener("click", () => { qIn.value = ""; filtre.q = ""; $("#qClear").hidden = true; renderAll(); qIn.focus(); });
-// bouton flottant : ouvre la barre de recherche en haut, clavier prêt ; elle se range quand on la quitte vide
+// bouton flottant (comme Belabita) : se déplie en champ de recherche en bas, clavier prêt ; × vide et replie
 const fabSearch = el("button", { class: "fab-search", type: "button", "aria-label": "Rechercher une recette" });
 fabSearch.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 document.body.append(fabSearch);
-const enTete = document.querySelector("header.top");
+const searchBox = $("#searchBox");
 fabSearch.addEventListener("click", () => {
-  enTete.classList.add("cherche"); fabSearch.hidden = true;
+  searchBox.hidden = false; fabSearch.hidden = true; placerRecherche();
   qIn.focus();   // dans le même geste, pour que le clavier s'ouvre sur iPhone
-  scrollTo({ top: 0, behavior: reduceMotion() ? "auto" : "smooth" });
 });
-qIn.addEventListener("blur", () => setTimeout(() => {
-  if (document.activeElement === qIn || qIn.value.trim()) return;
-  enTete.classList.remove("cherche"); fabSearch.hidden = false;
-}, 150));
-qIn.addEventListener("keydown", e => { if (e.key === "Escape") { qIn.value = ""; filtre.q = ""; $("#qClear").hidden = true; renderAll(); qIn.blur(); } });
+function fermerRecherche() {
+  const avait = qIn.value; qIn.value = ""; filtre.q = "";
+  searchBox.hidden = true; fabSearch.hidden = false;
+  if (avait) { fadeNext = true; renderAll(); }
+  fabSearch.focus({ preventScroll: true });
+}
+$("#qClear").addEventListener("click", fermerRecherche);
+qIn.addEventListener("keydown", e => { if (e.key === "Escape") fermerRecherche(); });
+// le clavier réduit le viewport visuel, pas toujours celui de mise en page (iOS) : on remonte le champ d'autant
+function placerRecherche() {
+  const vv = window.visualViewport; if (!vv) return;
+  searchBox.style.setProperty("--clavier", Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + "px");
+}
+if (window.visualViewport) { visualViewport.addEventListener("resize", placerRecherche); visualViewport.addEventListener("scroll", placerRecherche); }
 
 // ---------- Menu d'ajout ----------
 const addBtn = $("#addBtn"), menuHost = $("#menuHost");
