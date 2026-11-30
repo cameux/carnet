@@ -415,6 +415,14 @@ header.top .wrap { grid-template-columns: minmax(0, 1fr) auto }
 .menu.closing { animation: menuOut .18s ease-in both }
 .scrim.closing { animation: fade .18s ease-in reverse both }
 @keyframes menuOut { to { opacity: 0; transform: translateY(24px) } }
+/* fiche : balayer à gauche ou à droite passe à la recette suivante ou précédente de la liste affichée */
+.sheet .content.glisse { transition: none }
+.sheet .content.relache { transition: transform .22s var(--ease), opacity .22s var(--ease) }
+.sheet .content.vient-droite { animation: vientDroite .3s var(--ease) both }
+.sheet .content.vient-gauche { animation: vientGauche .3s var(--ease) both }
+@keyframes vientDroite { from { opacity: 0; transform: translateX(28%) } }
+@keyframes vientGauche { from { opacity: 0; transform: translateX(-28%) } }
+.sheet .bar .pos { display: block; text-align: center; font-family: var(--f-mono); font-size: .7rem; color: var(--muted); font-variant-numeric: tabular-nums; letter-spacing: .04em }
 /* catégorie choisie : le trait se dessine depuis le centre */
 .chip { position: relative }
 .chips .chip[aria-pressed="true"] { box-shadow: none }
@@ -1156,13 +1164,14 @@ function renderAll() {
     el("button", { class: "btn", text: "Tout afficher", onclick: () => { fermerRecherche(); filtre = { q: "", cat: "Toutes" }; renderAll(); } })));
   vis.forEach((r, i) => { const c = card(r); c.style.setProperty("--i", Math.min(i, 8)); grid.append(c); });
   grid.classList.remove("fade");
-  const cle = vis.map(r => r.id).join(","); if (cle === derniereListe) fadeNext = false; derniereListe = cle;
+  listeVisible = vis.map(r => r.id);
+  const cle = listeVisible.join(","); if (cle === derniereListe) fadeNext = false; derniereListe = cle;
   if (stagger && vis.length) { void grid.offsetWidth; grid.classList.add("stagger"); }
   else if (fadeNext && vis.length) { void grid.offsetWidth; grid.classList.add("fade"); }
   stagger = fadeNext = false;
   if (document.getElementById("sqGrid")) { if (vis.length) { grid.classList.add("attente"); attendrePhotos(); } else retirerSquelette(); }
 }
-let stagger = true, fadeNext = false, justChip = null, derniereListe = "";
+let stagger = true, fadeNext = false, justChip = null, derniereListe = "", listeVisible = [];
 addEventListener("scroll", () => document.querySelector("header.top").classList.toggle("scrolled", scrollY > 4), { passive: true });   // apparition en cascade : au premier affichage et au changement de catégorie
 const qIn = $("#q");
 qIn.addEventListener("input", () => { fadeNext = true; filtre.q = qIn.value; renderAll(); });
@@ -1228,6 +1237,74 @@ function go(hash) {
 // Retour : revient dans l'historique seulement si c'est nous qui y avons ajouté la vue
 function back() { if (history.state?.carnet) history.back(); else closeSheet(); }
 let closeT;
+// ---------- Balayer d'une recette à l'autre ----------
+// Dans une fiche, un geste horizontal (hors galerie photos, hors bords de l'écran réservés au « retour » du téléphone)
+// passe à la recette voisine de la liste affichée (catégorie et recherche en cours). L'ancre est remplacée, pas empilée :
+// « retour » ramène toujours à la liste. Flèches ← → au clavier.
+function recetteVoisine(dir) {
+  const id = current?.hash?.startsWith("r-") ? current.hash.slice(2) : null;
+  const i = id ? listeVisible.indexOf(id) : -1;
+  return i < 0 ? null : listeVisible[i + dir] || null;
+}
+function allerVoisine(dir) {
+  const id = recetteVoisine(dir); if (!id) return false;
+  releaseWake(); closePop();
+  history.replaceState(history.state, "", "#r-" + id);
+  current = null; openRecipe(id, { quiet: true });
+  sheet.scrollTop = 0;
+  const c = sheet.querySelector(".content");
+  if (c && !reduceMotion()) c.classList.add(dir > 0 ? "vient-droite" : "vient-gauche");
+  return true;
+}
+(() => {
+  let g = null;   // geste en cours : départ, sens verrouillé, contenu déplacé
+  const BORD = 24;
+  sheet.addEventListener("touchstart", e => {
+    g = null;
+    if (e.touches.length !== 1 || !current?.hash?.startsWith("r-") || listeVisible.length < 2) return;
+    const t = e.touches[0];
+    if (t.clientX < BORD || t.clientX > innerWidth - BORD) return;
+    if (e.target.closest(".hero-img, input, textarea, select, [contenteditable], .qpop, .tabs")) return;
+    g = { x: t.clientX, y: t.clientY, t: Date.now(), sens: null, dx: 0, c: sheet.querySelector(".content") };
+  }, { passive: true });
+  sheet.addEventListener("touchmove", e => {
+    if (!g) return;
+    const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.sens) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      g.sens = Math.abs(dx) > Math.abs(dy) * 1.4 ? "h" : "v";
+      if (g.sens === "h") { g.c?.classList.remove("relache", "vient-droite", "vient-gauche"); g.c?.classList.add("glisse"); }
+    }
+    if (g.sens !== "h") { g = null; return; }
+    e.preventDefault();
+    // au bout de la liste, le contenu résiste
+    g.dx = recetteVoisine(dx < 0 ? 1 : -1) ? dx : dx * .25;
+    if (g.c && !reduceMotion()) { g.c.style.transform = `translateX(${g.dx}px)`; g.c.style.opacity = String(1 - Math.min(Math.abs(g.dx) / innerWidth, .5)); }
+  }, { passive: false });
+  const fin = () => {
+    if (!g || g.sens !== "h") { g = null; return; }
+    const { dx, c } = g, vite = Math.abs(dx) / Math.max(1, Date.now() - g.t) > .5;
+    const dir = dx < 0 ? 1 : -1; g = null;
+    const part = (Math.abs(dx) > innerWidth * .22 || (vite && Math.abs(dx) > 40)) && recetteVoisine(dir);
+    if (!c) { if (part) allerVoisine(dir); return; }
+    c.classList.remove("glisse");
+    if (part && !reduceMotion()) {
+      c.classList.add("relache"); c.style.transform = `translateX(${-dir * 100}%)`; c.style.opacity = "0";
+      setTimeout(() => allerVoisine(dir), 160);
+    } else {
+      if (part) { allerVoisine(dir); return; }
+      c.classList.add("relache"); c.style.transform = ""; c.style.opacity = "";
+      setTimeout(() => c.classList.remove("relache"), 240);
+    }
+  };
+  sheet.addEventListener("touchend", fin);
+  sheet.addEventListener("touchcancel", fin);
+  document.addEventListener("keydown", e => {
+    if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (!current?.hash?.startsWith("r-") || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (allerVoisine(e.key === "ArrowRight" ? 1 : -1)) e.preventDefault();
+  });
+})();
 function openSheet(hash, barKids, contentKids, contentClass, quiet) {
   current = { hash };
   clearTimeout(closeT); sheet.classList.remove("leaving", "enter");
@@ -1514,7 +1591,9 @@ function openRecipe(id, opts = {}) {
       (r.source || src) ? el("div", { class: "src" }, "Source : ", src ? el("a", { href: src, target: "_blank", rel: "noopener", text: r.source || src }) : r.source) : null,
       r.photoCredit ? el("div", { class: "src" }, "Photo d'illustration : " + r.photoCredit) : null] : null);
 
-  openSheet("r-" + r.id, [backBtn("Recettes"), el("span", { class: "sp" }), wakeBtn, favBtn, editBtn],
+  const rang = listeVisible.indexOf(r.id);
+  const pos = rang >= 0 && listeVisible.length > 1 ? el("span", { class: "pos", "aria-hidden": "true", text: `${rang + 1} / ${listeVisible.length}` }) : null;
+  openSheet("r-" + r.id, [backBtn("Recettes"), el("span", { class: "sp" }, pos), wakeBtn, favBtn, editBtn],
     el("article", { class: "recipe", "data-cat": catKey(r.categorie || "Autres") }, left, right), gal.length ? "flush" : null, opts.quiet);
   if (noteTa) { requestAnimationFrame(() => grow(noteTa)); if (hadFocus) noteTa.focus({ preventScroll: true }); }
 
