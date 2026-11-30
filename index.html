@@ -1293,15 +1293,48 @@ function allerVoisine(dir, arrive = true) {
   if (c && arrive && !reduceMotion()) c.classList.add(dir > 0 ? "vient-droite" : "vient-gauche");
   return true;
 }
-// haut de la fiche voisine (photo, catégorie, titre), mis en page comme la vraie fiche, pour la voir arriver sous le doigt
+// fiche voisine en lecture seule (photo, temps, étiquettes, onglets, portions, ingrédients, étapes), mise en page
+// comme la vraie fiche et avec les mêmes fonctions de quantités, pour la voir arriver entière sous le doigt
 function apercuRecette(id) {
   const r = recettes.find(x => x.id === id); if (!r) return null;
   const g = gallery(r)[0];
+  const base = Number(r.portions) || 0, unit = unitOf(r);
+  const vs = viewState[id] && viewState[id].base === base ? viewState[id] : null;
+  const f = vs ? (base ? vs.n / base : vs.mult) : 1;
+  const ap = r.prepEstime ? "≈ " : "", facts = [];
+  if (r.tempsPrep) facts.push(["Préparation", ap + fmtMin(r.tempsPrep)]);
+  if (r.tempsCuisson) facts.push(["Cuisson", fmtMin(r.tempsCuisson)]);
+  if (r.tempsPrep && r.tempsCuisson) facts.push(["Total", ap + fmtMin(Number(r.tempsPrep) + Number(r.tempsCuisson))]);
+  const ingr = (r.ingredients || []).map(x => String(x).trim()).filter(Boolean);
+  const etapes = (r.etapes || []).filter(x => String(x).trim());
+  const n = vs ? (base ? vs.n : vs.mult) : (base || 1);
+  const tabs = el("div", { class: "tabs" }, ["Ingrédients", "Préparation"].map((t, i) => el("button", { tabindex: "-1", "aria-current": String(i === 0), text: t })));
   const hero = g ? el("div", { class: "hero-img" }, el("div", { class: "gal" }, el("img", { src: blobUrl(g.id), alt: "", decoding: "async", draggable: "false" }))) : null;
-  return el("div", { class: "apercu", "aria-hidden": "true" },
+  const left = el("div", null, hero,
+    el("div", { class: "rhead" },
+      el("span", { class: "cat", text: r.categorie || "Autres" }),
+      el("h2", { class: "title", text: r.titre || "Sans titre" }),
+      facts.length ? el("div", { class: "facts" }, facts.map(([k, v]) => el("div", { class: "fact" }, el("small", { text: k }), el("b", { text: v })))) : null,
+      (r.etiquettes || []).length ? el("div", { class: "tags" }, r.etiquettes.map(t => el("span", { class: "tag", text: t }))) : null),
+    tabs,
+    el("h3", { class: "section-h", text: "Ingrédients" }),
+    ingr.length ? [
+      el("div", { class: "yield" }, el("span", { class: "stepper" }, el("button", { tabindex: "-1", text: "−" }), el("output", { text: base ? String(n) : "×" + fmtNum(n, false) }), el("button", { tabindex: "-1", text: "+" })),
+        el("span", { class: "lbl", text: base ? (n <= 1 ? singular(unit) : unit) : "la recette" })),
+      el("ul", { class: "ingr" }, ingr.map(t => isGroup(t) ? el("li", { class: "grp", text: t.replace(/^#+\s*/, "").replace(/\s*:\s*$/, "") })
+        : el("li", null, el("label", null, el("input", { type: "checkbox", tabindex: "-1" }), ...ingCols(segs(scaleText(t, f, { leading: true, sys: unitSys || null })))))))]
+      : el("p", { class: "intro", text: "Pas encore d'ingrédients." }));
+  const right = el("div", null, el("h3", { class: "section-h", text: "Préparation" }),
+    etapes.length ? el("ol", { class: "steps" }, etapes.map(x => el("li", null, el("span", null, segs(scaleText(x, f, { servings: base || null, sys: unitSys || null })))))) : el("p", { class: "intro", text: "Pas encore d'étapes." }));
+  const box = el("div", { class: "apercu", "aria-hidden": "true", inert: "" },
     el("div", { class: "content" + (g ? " flush" : "") }, el("div", { class: "wrap" },
-      el("article", { class: "recipe", "data-cat": catKey(r.categorie || "Autres") }, el("div", null, hero,
-        el("div", { class: "rhead" }, el("span", { class: "cat", text: r.categorie || "Autres" }), el("h2", { class: "title", text: r.titre || "Sans titre" })))))));
+      el("article", { class: "recipe", "data-cat": catKey(r.categorie || "Autres") }, left, right))));
+  box.placerOnglets = () => {   // pastille de l'onglet actif, comme dans la vraie fiche
+    const b = tabs.firstChild; if (!b?.offsetWidth) return;
+    const ind = el("span", { class: "ind", "aria-hidden": "true" }); ind.style.width = b.offsetWidth + "px"; ind.style.transform = `translateX(${b.offsetLeft}px)`;
+    tabs.prepend(ind);
+  };
+  return box;
 }
 // photos des recettes voisines chargées d'avance
 function prechargerVoisines() {
@@ -1339,7 +1372,7 @@ function prechargerVoisines() {
       g.ap?.remove(); g.ap = null; g.apDir = voisine ? dir : 0;
       if (voisine && !reduceMotion()) {
         g.ap = apercuRecette(voisine);
-        if (g.ap) { g.ap.style.top = Math.max(0, sheet.querySelector(".bar")?.getBoundingClientRect().bottom || 0) + "px"; sheet.append(g.ap); }
+        if (g.ap) { g.ap.style.top = Math.max(0, sheet.querySelector(".bar")?.getBoundingClientRect().bottom || 0) + "px"; sheet.append(g.ap); g.ap.placerOnglets(); }
       }
     }
     // au bout de la liste, le contenu résiste
