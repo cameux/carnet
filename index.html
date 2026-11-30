@@ -1273,7 +1273,7 @@ function go(hash) {
 function back() { if (history.state?.carnet) history.back(); else closeSheet(); }
 let closeT;
 // ---------- Balayer d'une recette à l'autre ----------
-// Dans une fiche, un geste horizontal (hors galerie photos, hors bords de l'écran réservés au « retour » du téléphone)
+// Dans une fiche, un geste horizontal (hors galerie de plusieurs photos, hors bords de l'écran réservés au « retour » du téléphone)
 // passe à la recette voisine de la liste affichée (catégorie et recherche en cours). L'ancre est remplacée, pas empilée :
 // « retour » ramène toujours à la liste. Flèches ← → au clavier.
 function recetteVoisine(dir) {
@@ -1299,7 +1299,8 @@ function allerVoisine(dir) {
     if (e.touches.length !== 1 || !current?.hash?.startsWith("r-") || listeVisible.length < 2) return;
     const t = e.touches[0];
     if (t.clientX < BORD || t.clientX > innerWidth - BORD) return;
-    if (e.target.closest(".hero-img, input, textarea, select, [contenteditable], .qpop, .tabs")) return;
+    // la photo ne garde le geste que si elle en a plusieurs à faire défiler
+    if (e.target.closest(".hero-img.multi, input, textarea, select, [contenteditable], .qpop, .tabs")) return;
     g = { x: t.clientX, y: t.clientY, t: Date.now(), sens: null, dx: 0, c: sheet.querySelector(".content") };
   }, { passive: true });
   sheet.addEventListener("touchmove", e => {
